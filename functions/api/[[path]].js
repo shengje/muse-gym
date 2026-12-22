@@ -1,4 +1,5 @@
-// MuseGym backend — Cloudflare Pages Functions, single user, D1 storage.
+// MuseGym backend — Cloudflare Worker API handler, single user, D1 storage.
+// (Lives under functions/ for history; worker/index.js imports onRequest from here.)
 //
 // Implements the minimal contract the forked openGym frontend needs (see README):
 //   GET  /api/health            GET  /api/config          POST /api/login/password
@@ -8,7 +9,7 @@
 // Everything else 404s; the frontend hides coach/admin/push/media/passkey UI because
 // /api/config never advertises those flags.
 //
-// Bindings / env (wrangler.toml + Pages secrets):
+// Bindings / env (wrangler.toml + Worker secrets):
 //   DB                D1 database binding (schema.sql)
 //   SESSION_SECRET    required secret, HMAC key for the session cookie
 //   INITIAL_PASSWORD  first-run only: invite code that gates /api/register/password;

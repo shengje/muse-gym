@@ -1,15 +1,25 @@
-# Cloudflare Pages project for MuseGym. Deploy via the Pages Git integration
-# (build command: cd frontend && npm ci --ignore-scripts && npm run build,
-#  build output directory: frontend/dist) or `npx wrangler pages deploy frontend/dist`.
+# MuseGym — Cloudflare Worker with static assets + D1.
+# Deploy via Workers Builds (Git integration):
+#   Build command:   cd frontend && npm ci --ignore-scripts && npm run build
+#   Deploy command:  npx wrangler deploy
+#   Preview command: npx wrangler versions upload
 name = "muse-gym"
+main = "worker/index.js"
 compatibility_date = "2026-12-22"
-pages_build_output_dir = "frontend/dist"
+
+# Frontend build output served as static assets; /api/* always runs the
+# Worker first, unknown paths fall back to index.html (SPA).
+[assets]
+directory = "frontend/dist"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+not_found_handling = "single-page-application"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "muse-gym"
 database_id = "ec6dca38-86ad-470c-94fc-38dc9124655f"
 
-# Secrets (set in the Pages dashboard or `wrangler pages secret put`, never here):
+# Secrets (set in the Cloudflare dashboard or `wrangler secret put`, never here):
 #   SESSION_SECRET    required, long random string (HMAC key for session cookie)
 #   INITIAL_PASSWORD  first-run invite code for /api/register/password; delete after registering

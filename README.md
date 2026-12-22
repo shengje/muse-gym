@@ -1,6 +1,6 @@
 # MuseGym（muse-gym）
 
-單人使用的健身紀錄 PWA，部署在 Cloudflare Pages + Pages Functions + D1（免費額度內）。
+單人使用的健身紀錄 PWA，部署在 Cloudflare Workers（static assets）+ D1（免費額度內）。
 這是我與小哆啦（我的 Muse 助理）共同完成的作品，帶有紀念性質——「MuseGym」這個名字就是這麼來的。
 前端 fork 自 [DuarteSantos8/openGym](https://github.com/DuarteSantos8/openGym)（版本 1.4.7），
 後端是本 repo 自寫的最小同步 API（單用戶、整份 state 文件同步、前端負責 merge）。
@@ -19,8 +19,8 @@
 ```
 瀏覽器 / iOS 主畫面 PWA
   │  同源
-  ├─ 靜態檔：Cloudflare Pages（frontend/dist，Vite build）
-  └─ /api/*：Pages Functions（functions/api/[[path]].js）
+  ├─ 靜態檔：Workers static assets（frontend/dist，Vite build，binding ASSETS）
+  └─ /api/*：Worker（worker/index.js → functions/api/[[path]].js 共用 handler）
                 └─ D1（binding: DB）state / auth / tokens / state_history
 ```
 
@@ -84,7 +84,7 @@ cd .. && node tests/backend.test.mjs                      # 後端邏輯測試�
 未同步 token 409、PUT/GET、過期 baseRev 409、token 改課表（伺服器補 stamp）、
 手機離線 merge（用前端真正的 `mergeStates`）不蓋回去、gzip PUT、logout 等，共 36 項。
 
-## 部署步驟（Cloudflare Pages + D1）
+## 部署步驟（Cloudflare Workers + D1）
 
 1. **建 GitHub repo**：把本目錄推到公開 repo（AGPL 要求公開原始碼）。不要把任何 secret、
    密碼、token、真實資料 commit 進去（`.gitignore` 已擋 node_modules/dist/.wrangler/.dev.vars）。
@@ -92,17 +92,18 @@ cd .. && node tests/backend.test.mjs                      # 後端邏輯測試�
    記下 database_id，填進 `wrangler.toml` 的 `database_id`（取代 placeholder）。
 3. **套用 schema**：`npx wrangler d1 execute muse-gym --remote --file=schema.sql`
    （或在 dashboard 的 D1 console 貼上 `schema.sql` 執行）。
-4. **建 Pages 專案並連接 repo**：Workers & Pages → Create → Pages → Connect to Git，選該 repo：
+4. **建 Worker 並連接 repo（Workers Builds）**：Workers & Pages → Create → Import a repository，
+   選該 repo，專案名 `muse-gym`：
    - Build command：`cd frontend && npm ci --ignore-scripts && npm run build`
-   - Build output directory：`frontend/dist`
-   - Root directory：repo 根目錄（`functions/` 必須在根目錄才會被 Pages 認到）
-5. **綁定 D1**：Pages 專案 → Settings → Functions → D1 database bindings：
-   Variable name `DB`，選步驟 2 的資料庫（Production 與 Preview 都綁，或只綁 Production）。
-6. **設 secret**：Pages 專案 → Settings → Environment variables（加密）：
+   - Deploy command：`npx wrangler deploy`
+   - Preview command：`npx wrangler versions upload`
+   - Root directory：repo 根目錄（`wrangler.toml` 在根目錄，內含 assets 與 D1 binding 設定）
+5. **綁定 D1**：已寫在 `wrangler.toml`（binding `DB`）；首次部署前確認 `database_id` 是步驟 2 的資料庫。
+6. **設 secret**：Worker → Settings → Variables and Secrets（加密）：
    - `SESSION_SECRET`：長隨機字串（例如 `openssl rand -hex 32` 的輸出）
    - `INITIAL_PASSWORD`：自己想一組一次性邀請碼，首次註冊要用，註冊完就刪掉這個變數
-7. **部署**：push 到 GitHub 觸發 Pages build，或 `npx wrangler pages deploy frontend/dist`。
-   部署後開 `https://<專案>.pages.dev/api/health` 應回 `{"ok":true,...}`。
+7. **部署**：push 到 GitHub 觸發 Workers Builds，或本機 `npx wrangler deploy`。
+   部署後開 `https://muse-gym.<你的子網域>.workers.dev/api/health` 應回 `{"ok":true,...}`。
 8. **首次登入設密碼**：開站 → 「建立新個人檔案」→ 填名字、自訂密碼（至少 8 字元）、
    邀請碼填步驟 6 的 `INITIAL_PASSWORD`。註冊成功即登入；之後註冊端點自動關閉（403）。
    回到 dashboard **刪除 `INITIAL_PASSWORD` 變數**。
