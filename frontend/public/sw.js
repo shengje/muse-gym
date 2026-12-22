@@ -46,7 +46,11 @@ const lazyAssets = () => { try { const a = JSON.parse(LAZY); return Array.isArra
 // manifest that would go stale the first time a chunk is renamed.
 async function precache() {
   const c = await caches.open(CACHE)
-  const res = await fetch('index.html', { cache: 'no-cache' })
+  // Fetch the directory root, not 'index.html': Cloudflare Workers static assets answers
+  // /index.html with a 307 to / (html_handling), and the redirected check below then fails
+  // every install — a fresh install ends up with no service worker at all and cannot cold
+  // start offline. './' serves the same shell without a redirect.
+  const res = await fetch('./', { cache: 'no-cache' })
   // Whatever came back is not the shell: the server was restarting mid-deploy (5xx), or the
   // request was answered by something else after a redirect — an auth proxy in front (Authelia,
   // Cloudflare Access; docs/SELF_HOSTING.md) sends its login page once the session there expires.
@@ -63,6 +67,9 @@ async function precache() {
   // build and its cache exactly where they are. Images, icons and the manifest stay best-effort —
   // a missing icon is not a broken app.
   const code = refs.filter(u => /\.(?:js|css)(?:\?|$)/.test(u))
+  // A shell with no code refs is not the shell (an auth proxy's login page served at ./ with
+  // a plain 200): fail the install rather than activate and sweep the working build.
+  if (!code.length) throw new Error('precache: no code refs in shell')
   // Fetched by hand rather than with `cache.add`, for the same reason index.html is: `add` takes
   // a REDIRECT for an answer, and an auth proxy in front answers every request with its login
   // page once the session there expires. A 200 of HTML stored under the main bundle's URL is
