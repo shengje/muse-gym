@@ -103,7 +103,7 @@ cd .. && node tests/backend.test.mjs                      # 後端邏輯測試�
    - `SESSION_SECRET`：長隨機字串（例如 `openssl rand -hex 32` 的輸出）
    - `INITIAL_PASSWORD`：自己想一組一次性邀請碼，首次註冊要用，註冊完就刪掉這個變數
 7. **部署**：push 到 GitHub 觸發 Workers Builds，或本機 `npx wrangler deploy`。
-   部署後開 `https://muse-gym.<你的子網域>.workers.dev/api/health` 應回 `{"ok":true,...}`。
+   部署後開 `https://muse-gym.sjh-tw.workers.dev/api/health` 應回 `{"ok":true,...}`（正式站：https://muse-gym.sjh-tw.workers.dev）。
    （2026-12-22 設定完成：Workers static assets 路線、D1 與 secret 已就緒，
    之後每次 push 到 main 都會自動 build + deploy。）
 8. **首次登入設密碼**：開站 → 「建立新個人檔案」→ 填名字、自訂密碼（至少 8 字元）、
