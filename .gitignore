@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+*.log
+
+# PNG assets are generated from .b64 at build time (scripts/decode-assets.mjs)
+frontend/public/**/*.png
