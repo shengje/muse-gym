@@ -1,0 +1,15 @@
+# Cloudflare Pages project for MuseGym. Deploy via the Pages Git integration
+# (build command: cd frontend && npm ci --ignore-scripts && npm run build,
+#  build output directory: frontend/dist) or `npx wrangler pages deploy frontend/dist`.
+name = "muse-gym"
+compatibility_date = "2026-12-22"
+pages_build_output_dir = "frontend/dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "muse-gym"
+database_id = "ec6dca38-86ad-470c-94fc-38dc9124655f"
+
+# Secrets (set in the Pages dashboard or `wrangler pages secret put`, never here):
+#   SESSION_SECRET    required, long random string (HMAC key for session cookie)
+#   INITIAL_PASSWORD  first-run invite code for /api/register/password; delete after registering
