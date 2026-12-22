@@ -29,7 +29,7 @@ function fakeD1() {
 }
 
 const DB = fakeD1()
-const env = { DB, SESSION_SECRET: crypto.randomBytes(32).toString('hex'), INITIAL_PASSWORD: crypto.randomBytes(12).toString('base64url') }
+const env = { DB, SESSION_SECRET: crypto.randomBytes(32).toString('hex'), INITIAL_PASSWORD: 'Mg-TestCode-123' }
 const password = crypto.randomBytes(12).toString('base64url')
 const token = crypto.randomBytes(32).toString('base64url')
 // Seed the Muse token the way the README instructs: only its SHA-256 hash in D1.
@@ -60,8 +60,8 @@ r = await req('POST', '/api/login/password', { name: 'tester', password }); chec
 // 2. first-run registration gated by INITIAL_PASSWORD invite code
 r = await req('POST', '/api/register/password', { name: 'tester', password, code: 'wrong' })
 check('register wrong invite code 401', r.status === 401)
-r = await req('POST', '/api/register/password', { name: 'tester', password, code: env.INITIAL_PASSWORD })
-check('register ok + session cookie', r.status === 200 && cookie.startsWith('session='))
+r = await req('POST', '/api/register/password', { name: 'tester', password, code: env.INITIAL_PASSWORD.toUpperCase() })
+check('register ok (invite code case-insensitive) + session cookie', r.status === 200 && cookie.startsWith('session='))
 r = await req('POST', '/api/register/password', { name: 'other', password, code: env.INITIAL_PASSWORD })
 check('second register 403', r.status === 403)
 const authRow = DB._db.prepare('SELECT password_hash FROM auth WHERE id = 1').get()

@@ -223,7 +223,9 @@ export async function onRequest({ request, env }) {
       const name = String(b.name || '').trim()
       const password = String(b.password || '')
       // Invite code = INITIAL_PASSWORD, compared via hashes to stay constant-time.
-      const codeOK = timingSafeEqual(await sha256Hex(String(b.code || '')), await sha256Hex(env.INITIAL_PASSWORD))
+      // Case-insensitive: the frontend invite input uppercases what the user types.
+      const normCode = (s) => String(s || '').trim().toUpperCase()
+      const codeOK = timingSafeEqual(await sha256Hex(normCode(b.code)), await sha256Hex(normCode(env.INITIAL_PASSWORD)))
       if (!codeOK) return err(401, 'bad invite code')
       if (!name || name.length > 40) return err(400, 'bad name')
       if ([...password].length < 8) return err(400, 'password too short')
