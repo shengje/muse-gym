@@ -270,6 +270,11 @@ export async function onRequest({ request, env }) {
       return err(405, 'method not allowed')
     }
 
+    // The VAPID public key is public information; serving it without a session
+    // lets the settings screen (and health checks) read it before sign-in.
+    if (path === '/api/push/public-key' && method === 'GET')
+      return pushConfigured(env) ? json({ key: env.VAPID_PUBLIC_KEY }) : err(503, 'push not configured')
+
     // Everything below needs the session cookie.
     if (!(await authed(request, env))) return err(401, 'unauthorized')
 
@@ -295,9 +300,6 @@ export async function onRequest({ request, env }) {
     if (path.startsWith('/api/push/')) {
       if (!pushConfigured(env)) return err(503, 'push not configured')
       await ensurePushTable(env)
-
-      if (path === '/api/push/public-key' && method === 'GET')
-        return json({ key: env.VAPID_PUBLIC_KEY })
 
       if (path === '/api/push/subscribe' && method === 'POST') {
         const b = await readBody(request)
