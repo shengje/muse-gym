@@ -6,14 +6,22 @@
 //   POST /api/register/password (first-run setup only)    POST /api/logout
 //   GET  /api/me                GET  /api/data            PUT  /api/data (optimistic lock)
 //   GET  /api/data/rev          GET  /api/token/data      PUT  /api/token/data (scoped + stamp)
-// Everything else 404s; the frontend hides coach/admin/push/media/passkey UI because
+//   Push (rest-timer alerts):   GET  /api/push/public-key POST /api/push/subscribe
+//   POST /api/push/unsubscribe  GET  /api/push/status     POST /api/push/test
+//   POST /api/push/rest-timer   POST /api/push/rest-timer/cancel
+// Everything else 404s; the frontend hides coach/admin/media/passkey UI because
 // /api/config never advertises those flags.
 //
 // Bindings / env (wrangler.toml + Worker secrets):
 //   DB                D1 database binding (schema.sql)
+//   REST_TIMER        Durable Object namespace; one object per device holds the
+//                     pending rest-timer alarm (worker/index.js RestTimerDO)
 //   SESSION_SECRET    required secret, HMAC key for the session cookie
 //   INITIAL_PASSWORD  first-run only: invite code that gates /api/register/password;
 //                     delete the secret after registering.
+//   VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY  Web Push keys (see functions/api/push.js)
+
+import { pushConfigured, ensurePushTable, sendToSubscriptions, testPayload, cleanNext } from './push.js'
 //
 // Security notes: password stored as PBKDF2-HMAC-SHA256, API tokens stored only as
 // SHA-256 hashes, session cookie is an HMAC-signed expiry (no session table).
@@ -211,6 +219,7 @@ export async function onRequest({ request, env }) {
         invite_only: true, allow_guest: false,
         signed_in: await authed(request, env),
         password_login: true, gzip_body: true, default_lang: 'zh-TW',
+        push: pushConfigured(env),
       })
 
     if (method !== 'GET' && !originOK(request)) return err(403, 'bad origin')
@@ -280,6 +289,78 @@ export async function onRequest({ request, env }) {
     if (path === '/api/data' && method === 'PUT') {
       const b = await readBody(request)
       return putData(env, b.state, b.baseRev, b.baseWid, false)
+    }
+
+    // ------------------------------------------------------------ push --
+    if (path.startsWith('/api/push/')) {
+      if (!pushConfigured(env)) return err(503, 'push not configured')
+      await ensurePushTable(env)
+
+      if (path === '/api/push/public-key' && method === 'GET')
+        return json({ key: env.VAPID_PUBLIC_KEY })
+
+      if (path === '/api/push/subscribe' && method === 'POST') {
+        const b = await readBody(request)
+        const sub = b.subscription || {}
+        const endpoint = String(sub.endpoint || '')
+        const p256dh = String(sub.keys?.p256dh || '')
+        const auth = String(sub.keys?.auth || '')
+        let urlOk = false
+        try { urlOk = new URL(endpoint).protocol === 'https:' } catch { /* stays false */ }
+        if (!urlOk || endpoint.length > 2048 || !p256dh || !auth) return err(400, 'bad subscription')
+        const deviceId = /^[A-Za-z0-9_-]{8,64}$/.test(b.deviceId || '') ? b.deviceId : null
+        const now = Date.now()
+        await env.DB.prepare(
+          `INSERT INTO push_subscriptions (endpoint, device_id, p256dh, auth, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(endpoint) DO UPDATE SET device_id = excluded.device_id,
+             p256dh = excluded.p256dh, auth = excluded.auth, updated_at = excluded.updated_at`
+        ).bind(endpoint, deviceId, p256dh, auth, now, now).run()
+        return json({ ok: true })
+      }
+
+      if (path === '/api/push/unsubscribe' && method === 'POST') {
+        const b = await readBody(request)
+        await env.DB.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?')
+          .bind(String(b.endpoint || '')).run()
+        return json({ ok: true })
+      }
+
+      if (path === '/api/push/status' && method === 'GET') {
+        const endpoint = new URL(request.url).searchParams.get('endpoint') || ''
+        const row = await env.DB.prepare(
+          'SELECT device_id FROM push_subscriptions WHERE endpoint = ?').bind(endpoint).first()
+        return json({ subscribed: !!row, deviceId: row ? row.device_id : null })
+      }
+
+      if (path === '/api/push/test' && method === 'POST') {
+        const sent = await sendToSubscriptions(env, testPayload())
+        return json({ ok: true, sent })
+      }
+
+      if (path === '/api/push/rest-timer' && method === 'POST') {
+        const b = await readBody(request)
+        const seconds = Math.round(Number(b.seconds))
+        if (!Number.isFinite(seconds) || seconds < 1 || seconds > 3600) return err(400, 'bad seconds')
+        const deviceId = /^[A-Za-z0-9_-]{8,64}$/.test(b.deviceId || '') ? b.deviceId : 'default'
+        if (!env.REST_TIMER) return err(503, 'rest timer not configured')
+        const stub = env.REST_TIMER.get(env.REST_TIMER.idFromName(deviceId))
+        const res = await stub.fetch('https://rest-timer/schedule', {
+          method: 'POST',
+          body: JSON.stringify({ deviceId, endsAt: Date.now() + seconds * 1000, next: cleanNext(b.next) }),
+        })
+        return json({ ok: res.ok })
+      }
+
+      if (path === '/api/push/rest-timer/cancel' && method === 'POST') {
+        const b = await readBody(request)
+        const deviceId = /^[A-Za-z0-9_-]{8,64}$/.test(b.deviceId || '') ? b.deviceId : 'default'
+        if (env.REST_TIMER) {
+          const stub = env.REST_TIMER.get(env.REST_TIMER.idFromName(deviceId))
+          await stub.fetch('https://rest-timer/cancel', { method: 'POST' }).catch(() => {})
+        }
+        return json({ ok: true })
+      }
     }
     return err(404, 'not found')
   } catch (e) {

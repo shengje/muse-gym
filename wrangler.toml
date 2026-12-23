@@ -23,3 +23,14 @@ database_id = "ec6dca38-86ad-470c-94fc-38dc9124655f"
 # Secrets (set in the Cloudflare dashboard or `wrangler secret put`, never here):
 #   SESSION_SECRET    required, long random string (HMAC key for session cookie)
 #   INITIAL_PASSWORD  first-run invite code for /api/register/password; delete after registering
+#   VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY  Web Push keys (functions/api/push.js)
+
+# Rest-timer push scheduling: one Durable Object per device, alarm at rest end.
+# SQLite-backed classes are the kind the Workers Free plan allows.
+[[durable_objects.bindings]]
+name = "REST_TIMER"
+class_name = "RestTimerDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RestTimerDO"]

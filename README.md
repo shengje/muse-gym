@@ -30,8 +30,13 @@
 - 後端 endpoint（10 個合約 + 1 個首次設定）：
   `health`、`config`、`login/password`、`register/password`（僅首次）、`logout`、`me`、
   `data` GET/PUT、`data/rev`、`token/data` GET/PUT。
-  Coach、admin、push、media、OIDC、passkey 等上游功能後端不實作，`/api/config` 不宣告對應旗標，
+  Coach、admin、media、OIDC、passkey 等上游功能後端不實作，`/api/config` 不宣告對應旗標，
   前端自動隱藏；未知路徑一律 404。
+- 休息結束推播（Web Push，2026-12-23）：`push/public-key|subscribe|unsubscribe|status|test|rest-timer(/cancel)`。
+  VAPID（RFC 8292）+ aes128gcm 加密（RFC 8291）在 `functions/api/push.js` 用 WebCrypto 實作；
+  訂閱存 D1 `push_subscriptions`；排程用 Durable Object（`RestTimerDO`，一裝置一物件、SQLite-backed、
+  免費方案可用）的 alarm 在休息結束時送出，內容含下一組資訊。金鑰存 Worker secrets
+  `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`。使用者在 App 設定 → 通知開啟並授權。
 - D1 資料表（`schema.sql`）：
   - `state`：一列整份 JSON + `rev`/`wid`；PUT 用 `UPDATE ... WHERE rev = ?` 做原子樂觀鎖。
   - `auth`：一列，密碼以 PBKDF2-HMAC-SHA256（100k iterations）雜湊儲存。
@@ -102,6 +107,7 @@ cd .. && node tests/backend.test.mjs                      # 後端邏輯測試�
 6. **設 secret**：Worker → Settings → Variables and Secrets（加密）：
    - `SESSION_SECRET`：長隨機字串（例如 `openssl rand -hex 32` 的輸出）
    - `INITIAL_PASSWORD`：自己想一組一次性邀請碼，首次註冊要用，註冊完就刪掉這個變數
+   - `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`：Web Push 金鑰對（P-256，base64url）
 7. **部署**：push 到 GitHub 觸發 Workers Builds，或本機 `npx wrangler deploy`。
    部署後開 `https://muse-gym.sjh-tw.workers.dev/api/health` 應回 `{"ok":true,...}`（正式站：https://muse-gym.sjh-tw.workers.dev）。
    （2026-12-22 設定完成：Workers static assets 路線、D1 與 secret 已就緒，
@@ -138,7 +144,7 @@ cd .. && node tests/backend.test.mjs                      # 後端邏輯測試�
 ## 已知限制 / 之後可做
 
 - 無 passkey/Face ID 登入（密碼 + 30 天 session 先行）；網域固定後可再加 WebAuthn。
-- 無 Web Push（組間計時是本機的，不受影響）。
+- Web Push 需手機有網路且已在設定開啟通知；推播經 Apple 通道，通常數秒內到、不保證準時。
 - 動作圖示缺圖（媒體未打包，見授權說明）。
 - 單用戶設計：auth/state 各一列，多人使用需改 schema 與後端。
 - PBKDF2 100k iterations 是 Workers 免費額度下的取捨；登入頻率低，風險可接受。
