@@ -1163,8 +1163,8 @@ export default {
   // --- effort per set (RIR / RPE) ---
   '{0} sets bring an {1} with them. Switch on Effort per set in Settings to see it.': '{0} 組自帶 {1}。在設定中開啟「每組自覺強度」就能看到。',
   '{0} sets bring an {1} with them.': '{0} 組自帶 {1}。',
-  'RIR': 'RIR (保留次數)',
-  'RPE': 'RPE (自覺強度)',
+  'RIR': 'RIR',
+  'RPE': 'RPE',
   'Effort per set': '每組自覺強度',
   'What are RIR and RPE?': '什麼是 RIR 與 RPE？',
   'How hard a set was, logged next to weight and reps. Two scales for the same judgement, counted from opposite ends.': '記錄每組的自覺費力程度，與重量和次數並列。這是衡量同一感受的兩種量表，只是從相反方向評估。',
